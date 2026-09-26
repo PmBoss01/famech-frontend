@@ -1,10 +1,25 @@
 "use client"
 
 import Link from "next/link"
+import dynamic from "next/dynamic"
 import { motion } from "framer-motion"
 import { Camera, Check, Clock, MapPin, Mic, Wrench } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+
+// Leaflet touches `window` at module-load time, which crashes server-side
+// rendering even inside a client component (Next still SSRs the initial
+// HTML) — load it client-only, after the rest of the page has painted.
+const MapHero = dynamic(() => import("@/components/marketing/MapHero").then((m) => m.MapHero), {
+  ssr: false,
+  loading: () => <div className="h-full w-full animate-pulse bg-white/10" />,
+})
+
+const NAV_LINKS = [
+  { href: "#services", label: "Services" },
+  { href: "#how-it-works", label: "How it works" },
+  { href: "#about", label: "About" },
+]
 
 const FEATURES = [
   {
@@ -51,118 +66,166 @@ const fadeUp = {
 export default function Home() {
   return (
     <div className="flex flex-1 flex-col bg-background">
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-7">
-        <div className="flex items-center gap-2">
-          <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[9px] bg-primary text-primary-foreground">
-            <Wrench className="h-4.5 w-4.5" />
-          </span>
-          <span className="text-xl font-bold tracking-tight">FAMECH</span>
+      <header
+        className="sticky top-0 z-20"
+        style={{ background: "rgba(240, 253, 244, 0.85)", backdropFilter: "blur(8px)", boxShadow: "0 1px 3px rgba(5,150,105,0.1)" }}
+      >
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-4">
+          <div className="flex items-center gap-2">
+            <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[9px] bg-primary text-primary-foreground">
+              <Wrench className="h-4.5 w-4.5" />
+            </span>
+            <span className="text-xl font-bold tracking-tight">FAMECH</span>
+          </div>
+          <nav className="hidden items-center gap-7 text-sm font-semibold text-foreground/75 md:flex">
+            {NAV_LINKS.map((link) => (
+              <a key={link.href} href={link.href} className="transition-colors hover:text-primary">
+                {link.label}
+              </a>
+            ))}
+          </nav>
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link href="/login" />}
+              className="border-primary/30 text-primary hover:bg-accent hover:text-accent-foreground"
+            >
+              Sign in
+            </Button>
+            <Button nativeButton={false} render={<Link href="/register" />}>
+              Get started
+            </Button>
+          </div>
         </div>
-        <nav className="flex items-center gap-3">
-          <Button variant="outline" nativeButton={false} render={<Link href="/login" />}>
-            Sign in
-          </Button>
-          <Button nativeButton={false} render={<Link href="/register" />}>
-            Get started
-          </Button>
-        </nav>
       </header>
 
-      <section className="mx-auto flex w-full max-w-6xl flex-col items-center gap-14 px-6 py-10 lg:flex-row lg:items-center lg:py-16">
-        <motion.div {...fadeUp} className="flex flex-1 flex-col items-start gap-6">
-          <div className="inline-flex w-fit items-center gap-2 rounded-full bg-accent px-3.5 py-1.5 text-[13px] font-semibold text-accent-foreground">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2 2 7l10 5 10-5-10-5Z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
-            </svg>
-            Now live across Accra
-          </div>
-          <h1 className="text-4xl font-bold leading-[1.06] tracking-tight text-balance sm:text-5xl">
-            Broken down? Get a mechanic to <span className="text-primary">you.</span>
-          </h1>
-          <p className="max-w-md text-lg leading-relaxed text-muted-foreground text-balance">
-            Describe the fault, drop your pin, and the nearest verified mechanic comes to fix it on the spot —
-            wherever you are in Ghana.
-          </p>
-          <div className="flex flex-col gap-3 pt-1 sm:flex-row">
-            <Button size="lg" nativeButton={false} render={<Link href="/register" />}>
-              Request a mechanic
-            </Button>
-            <Button size="lg" variant="outline" nativeButton={false} render={<Link href="/register" />}>
-              I&apos;m a mechanic
-            </Button>
-          </div>
-          <div className="flex items-center gap-5 pt-1 text-[13px] text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <Check className="h-4 w-4" style={{ color: "#1F4D3B" }} />
-              Verified mechanics only
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Check className="h-4 w-4" style={{ color: "#1F4D3B" }} />
-              No account needed to browse
-            </span>
-          </div>
-        </motion.div>
+      {/* Hero — emerald gradient, real map spanning to the viewport edge on large screens */}
+      <section className="relative overflow-hidden lg:min-h-[600px]">
+        <div
+          className="absolute inset-0"
+          style={{ background: "linear-gradient(135deg, #064E3B 0%, #059669 60%, #10B981 100%)" }}
+        />
 
+        {/* Map — a sibling of the max-w-6xl text wrapper below, so on large screens
+            `right-0` reaches the real viewport edge, not the content column's edge. */}
         <motion.div
           {...fadeUp}
           transition={{ ...fadeUp.transition, delay: 0.15 }}
-          className="relative w-full max-w-[300px] flex-shrink-0"
+          className="relative h-[360px] w-full px-6 pb-16 lg:absolute lg:inset-y-0 lg:right-0 lg:h-full lg:w-[68%] lg:px-0 lg:pb-0"
         >
-          <div
-            className="absolute -right-5 -top-10 h-80 w-80 rounded-full opacity-70"
-            style={{ background: "radial-gradient(circle, var(--accent) 0%, transparent 70%)" }}
-          />
-          <div className="relative z-10 flex flex-col gap-3 rounded-[32px] border bg-card p-3.5 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] font-semibold text-muted-foreground">Job request</span>
-              <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-foreground">
-                1.2 km
-              </span>
-            </div>
-            <div className="rounded-2xl border bg-background p-3.5">
-              <p className="text-[13.5px] font-semibold leading-snug">
-                Car won&apos;t start, clicking noise when I turn the key
-              </p>
-              <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <MapPin className="h-3 w-3" />
-                Near Osu Mall, Oxford St
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <div className="flex-1 rounded-[10px] bg-primary py-2.5 text-center text-[13px] font-bold text-primary-foreground">
-                Accept
-              </div>
-              <div className="flex-1 rounded-[10px] border py-2.5 text-center text-[13px] font-bold">Decline</div>
+          <svg width="0" height="0" className="absolute">
+            <defs>
+              <clipPath id="mapBlobClip" clipPathUnits="objectBoundingBox">
+                <path d="M0.12,0 L1,0 L1,1 L0.12,1 C0.02,0.9 0,0.78 0.06,0.66 C0.11,0.56 0.01,0.46 0.05,0.36 C0.09,0.26 0.02,0.14 0.08,0.05 C0.09,0.03 0.1,0.01 0.12,0 Z" />
+              </clipPath>
+              {/* Same organic boundary as the clip above, but filled with a
+                  black-to-white gradient instead of cut as a hard edge — used
+                  as a mask so the map fades into the hero background along
+                  the curve itself, instead of a straight rectangle laid on top. */}
+              <linearGradient id="mapBlobFadeGradient" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stopColor="#000000" />
+                <stop offset="0.22" stopColor="#8a8a8a" />
+                <stop offset="0.42" stopColor="#ffffff" />
+              </linearGradient>
+              <mask id="mapBlobFade" maskContentUnits="objectBoundingBox">
+                <path
+                  d="M0.12,0 L1,0 L1,1 L0.12,1 C0.02,0.9 0,0.78 0.06,0.66 C0.11,0.56 0.01,0.46 0.05,0.36 C0.09,0.26 0.02,0.14 0.08,0.05 C0.09,0.03 0.1,0.01 0.12,0 Z"
+                  fill="url(#mapBlobFadeGradient)"
+                />
+              </mask>
+            </defs>
+          </svg>
+          <div className="h-full w-full overflow-hidden rounded-2xl lg:rounded-none">
+            <div className="h-full w-full lg:[clip-path:url(#mapBlobClip)] lg:[mask-image:url(#mapBlobFade)] lg:[-webkit-mask-image:url(#mapBlobFade)]">
+              <MapHero />
             </div>
           </div>
         </motion.div>
+
+        <div className="relative mx-auto flex w-full max-w-6xl lg:h-[600px] lg:items-center">
+          <motion.div
+            {...fadeUp}
+            className="relative z-10 flex flex-col items-start gap-6 px-6 py-16 lg:max-w-[44%] lg:py-0"
+          >
+            <div className="inline-flex w-fit items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-[13px] font-semibold text-white backdrop-blur-sm">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2 2 7l10 5 10-5-10-5Z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
+              </svg>
+              Now in Ghana
+            </div>
+            <h1 className="text-4xl font-bold leading-[1.06] tracking-tight text-balance text-white sm:text-5xl">
+              Broken down? Get a mechanic to <span style={{ color: "#D1FAE5" }}>you.</span>
+            </h1>
+            <p className="max-w-md text-lg leading-relaxed text-balance text-white/85">
+              Describe the fault, drop your pin, and the nearest verified mechanic comes to fix it on the spot —
+              wherever you are in Ghana.
+            </p>
+            <div className="flex flex-col gap-3 pt-1 sm:flex-row">
+              <Button
+                size="lg"
+                nativeButton={false}
+                render={<Link href="/register" />}
+                className="bg-white text-emerald-700 hover:bg-white/90"
+              >
+                Request a mechanic
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                nativeButton={false}
+                render={<Link href="/register" />}
+                className="border-white/40 bg-transparent text-white hover:bg-white/10"
+              >
+                I&apos;m a mechanic
+              </Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-[13px] text-white/80">
+              <span className="flex items-center gap-1.5">
+                <Check className="h-4 w-4 text-white" />
+                Verified mechanics only
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Check className="h-4 w-4 text-white" />
+                No account needed to browse
+              </span>
+            </div>
+          </motion.div>
+        </div>
       </section>
 
       <motion.section
+        id="services"
         {...fadeUp}
         transition={{ ...fadeUp.transition, delay: 0.15 }}
-        className="mx-auto grid w-full max-w-6xl gap-4 px-6 py-8 sm:grid-cols-3"
+        className="relative mx-auto w-full max-w-6xl scroll-mt-20 px-6 py-20"
       >
-        {FEATURES.map((feature) => (
-          <div key={feature.title} className="rounded-[18px] border bg-card p-7">
-            <span className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-accent text-accent-foreground">
-              <feature.icon className="h-5 w-5" />
-            </span>
-            <h3 className="mt-4.5 text-base font-bold">{feature.title}</h3>
-            <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted-foreground">{feature.description}</p>
-          </div>
-        ))}
+        <div
+          className="pointer-events-none absolute -left-24 top-0 h-72 w-72 rounded-full opacity-60"
+          style={{ background: "radial-gradient(circle, var(--accent) 0%, transparent 70%)" }}
+        />
+        <div className="relative grid gap-4 sm:grid-cols-3">
+          {FEATURES.map((feature) => (
+            <div key={feature.title} className="rounded-[18px] border bg-card p-7">
+              <span className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-accent text-accent-foreground">
+                <feature.icon className="h-5 w-5" />
+              </span>
+              <h3 className="mt-4.5 text-base font-bold">{feature.title}</h3>
+              <p className="mt-1.5 text-[14.5px] leading-relaxed text-muted-foreground">{feature.description}</p>
+            </div>
+          ))}
+        </div>
       </motion.section>
 
-      <section style={{ background: "#1C1917" }} className="py-20 dark:bg-card">
+      <section id="how-it-works" style={{ background: "#022C1F" }} className="scroll-mt-20 py-20">
         <div className="mx-auto max-w-5xl px-6">
           <h2 className="mb-12 text-center text-[30px] font-bold tracking-tight text-white">How it works</h2>
           <div className="grid gap-8 sm:grid-cols-3">
             {STEPS.map((step) => (
               <div key={step.number} className="flex flex-col gap-3.5">
-                <span className="text-[13px] font-bold" style={{ color: "#C08829" }}>
+                <span className="text-[13px] font-bold" style={{ color: "#34D399" }}>
                   {step.number}
                 </span>
                 <h4 className="text-[17px] font-bold text-white">{step.title}</h4>
@@ -175,9 +238,24 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="mx-auto flex w-full max-w-6xl flex-col items-center gap-5 px-6 py-20 text-center">
-        <h2 className="text-[28px] font-bold tracking-tight">Ready when your car isn&apos;t.</h2>
-        <div className="flex gap-3">
+      <section id="about" className="relative mx-auto w-full max-w-4xl scroll-mt-20 px-6 py-20 text-center">
+        <h2 className="text-[26px] font-bold tracking-tight">Built for Ghana&apos;s roads</h2>
+        <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+          FAMECH connects stranded drivers with nearby, verified mechanics — because a breakdown shouldn&apos;t
+          mean hours of waiting or guessing who to call. We&apos;re starting in Accra, vetting every mechanic on
+          the platform by hand, and growing city by city from there.
+        </p>
+      </section>
+
+      <section
+        className="relative mx-auto flex w-full max-w-6xl flex-col items-center gap-5 overflow-hidden px-6 py-20 text-center"
+      >
+        <div
+          className="pointer-events-none absolute right-0 top-0 h-80 w-80 rounded-full opacity-50"
+          style={{ background: "radial-gradient(circle, var(--accent) 0%, transparent 70%)" }}
+        />
+        <h2 className="relative text-[28px] font-bold tracking-tight">Ready when your car isn&apos;t.</h2>
+        <div className="relative flex gap-3">
           <Button size="lg" nativeButton={false} render={<Link href="/register" />}>
             Request a mechanic
           </Button>
@@ -185,7 +263,7 @@ export default function Home() {
             I&apos;m a mechanic
           </Button>
         </div>
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <p className="relative mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
           <Mic className="h-3.5 w-3.5" />
           Text, photo, or voice — describe it however is easiest.
         </p>
