@@ -11,13 +11,13 @@ export function RequestCard({ request }: { request: ServiceRequest }) {
   return (
     <Link
       href={`/owner/requests/${request.id}`}
-      className="block rounded-2xl border bg-card p-4 transition-colors hover:border-primary/40"
+      className="block rounded-2xl border bg-card p-7 transition-colors hover:border-primary/40"
     >
       <div className="flex items-start justify-between gap-3">
         <p className="line-clamp-2 text-sm font-semibold">{request.description}</p>
         <Badge className={statusBadgeClass(request.status)}>{request.status}</Badge>
       </div>
-      <div className="mt-2.5 flex items-center gap-3 text-xs text-muted-foreground">
+      <div className="mt-3.5 flex items-center gap-3 text-xs text-muted-foreground">
         {acceptedJob ? (
           <span className="flex items-center gap-1.5">
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-accent-foreground">

@@ -32,13 +32,15 @@ const FLAG_CLOTH_PATH =
 
 // Planted at the mechanic's start point once travel begins. Pole stays
 // straight; `.famech-flag-cloth` in globals.css rotates only the cloth
-// around the edge where it meets the pole.
-function flagIcon(size = 20) {
+// around the edge where it meets the pole. `liftPx` raises the anchor above
+// the icon's own base so the pole tip lands right at the top edge of the
+// start dot instead of overlapping its center.
+function flagIcon(size = 20, liftPx = 0) {
   return L.divIcon({
     className: "famech-map-flag",
     html: `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="display:block;overflow:visible">${FLAG_POLE_PATH}${FLAG_CLOTH_PATH}</svg>`,
     iconSize: [size, size],
-    iconAnchor: [size * 0.17, size * 0.92],
+    iconAnchor: [size * 0.17, size * 0.92 + liftPx],
   })
 }
 
@@ -327,9 +329,10 @@ export function MapHero() {
       after(t, () => {
         const marker = findByName(nearest.name)
         if (marker) cancelTravel = animateAlongPath(marker, route, TRAVEL_MS)
-        // Planted just beside the start dot, not on top of it.
-        const flagLatLng: [number, number] = [nearest.latlng[0] + 0.0009, nearest.latlng[1] - 0.0009]
-        startPointMarker = L.marker(flagLatLng, { icon: flagIcon() }).addTo(map)
+        // Same point as the start dot — `liftPx` (dot radius + border) raises
+        // the flag so its pole plants right at the dot's tip instead of
+        // overlapping its center.
+        startPointMarker = L.marker(nearest.latlng, { icon: flagIcon(20, 7) }).addTo(map)
       })
       t += TRAVEL_MS + 400
 

@@ -62,12 +62,14 @@ const TABS: Record<Role, Tab[]> = {
   ],
 }
 
-export function BottomNav({ role }: { role: Role }) {
+export function BottomNav({ role, className }: { role: Role; className?: string }) {
   const pathname = usePathname()
   const tabs = TABS[role]
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-10 border-t bg-card px-7 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+    <nav
+      className={`fixed inset-x-0 bottom-0 z-10 border-t bg-card px-7 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] ${className ?? ""}`}
+    >
       <div className="mx-auto flex max-w-3xl items-center justify-between">
         {tabs.map((tab) => {
           const active = pathname === tab.href

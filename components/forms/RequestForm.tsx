@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { isAxiosError } from "axios"
 import { Loader2, Plus } from "lucide-react"
 
@@ -12,9 +12,26 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { compressImage } from "@/lib/image"
 import { createRequest } from "@/lib/requests"
+import type { ServiceCategory, ServiceRequest } from "@/lib/types"
 
-export function RequestForm() {
+const CATEGORY_LABELS: Record<ServiceCategory, string> = {
+  mechanic: "Mechanic",
+  vulcanizer: "Vulcanizer",
+  towing: "Towing",
+}
+
+export function RequestForm({
+  category: categoryProp,
+  onSuccess,
+}: {
+  // Standalone page usage reads the category from the URL (?category=...);
+  // modal usage (no URL to carry state) passes it directly as a prop instead.
+  category?: ServiceCategory
+  onSuccess?: (request: ServiceRequest) => void
+} = {}) {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const category = categoryProp ?? (searchParams.get("category") as ServiceCategory | null) ?? "mechanic"
   const [description, setDescription] = useState("")
   const [location, setLocation] = useState<LocationValue>({ latitude: "", longitude: "", landmark: "" })
   const [photo, setPhoto] = useState<File | null>(null)
@@ -56,6 +73,7 @@ export function RequestForm() {
     }
 
     const formData = new FormData()
+    formData.append("service_category", category)
     formData.append("description", description)
     formData.append("latitude", location.latitude)
     formData.append("longitude", location.longitude)
@@ -66,8 +84,16 @@ export function RequestForm() {
     setSubmitting(true)
     try {
       const request = await createRequest(formData)
-      router.push(`/owner/requests/${request.id}`)
+      if (onSuccess) {
+        onSuccess(request)
+      } else {
+        router.push(`/owner/requests/${request.id}`)
+      }
     } catch (err) {
+      if (isAxiosError(err) && err.response?.status === 409) {
+        router.push("/owner/verification")
+        return
+      }
       if (isAxiosError(err) && err.response?.data) {
         const firstError = Object.values(err.response.data).flat()[0]
         setError(typeof firstError === "string" ? firstError : "Couldn't submit your request. Please try again.")
@@ -80,6 +106,10 @@ export function RequestForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      <span className="inline-flex w-fit items-center rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">
+        {CATEGORY_LABELS[category]} request
+      </span>
+
       <div className="space-y-2">
         <Label htmlFor="description">What&apos;s wrong with the car?</Label>
         <Textarea
@@ -125,7 +155,7 @@ export function RequestForm() {
 
       <Button type="submit" className="w-full" disabled={submitting || compressingPhoto}>
         {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-        Find a mechanic
+        Find {CATEGORY_LABELS[category].toLowerCase()} help
       </Button>
     </form>
   )

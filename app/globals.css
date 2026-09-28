@@ -49,7 +49,7 @@
 }
 
 :root {
-  --background: #FAF8F4;
+  --background: #FAFAFA;
   --foreground: #1C1917;
   --card: #FFFFFF;
   --card-foreground: #1C1917;
@@ -57,15 +57,15 @@
   --popover-foreground: #1C1917;
   --primary: #059669;
   --primary-foreground: #FFFFFF;
-  --secondary: #F3EFE7;
+  --secondary: #F1F1F0;
   --secondary-foreground: #57534E;
-  --muted: #F3EFE7;
+  --muted: #F1F1F0;
   --muted-foreground: #78716C;
   --accent: #D1FAE5;
   --accent-foreground: #047857;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: #E7E1D6;
-  --input: #E7E1D6;
+  --border: #E5E5E3;
+  --input: #E5E5E3;
   --ring: #059669;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -126,7 +126,47 @@
   }
   html {
     @apply font-sans;
+    scroll-behavior: smooth;
   }
+}
+
+/* Auth splash (components/auth/AuthSplash.tsx) — heartbeat-style double
+   beat rather than a plain pulse, closer to app-open splash screens. */
+@keyframes famech-heartbeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.14);
+  }
+  30% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.08);
+  }
+  60% {
+    transform: scale(1);
+  }
+}
+.famech-heartbeat {
+  animation: famech-heartbeat 1.8s ease-in-out infinite;
+}
+
+/* Owner dashboard verification banner — an amber attention ring, distinct
+   from famech-pulse's green (which reads as "good/available", the opposite
+   of what an unresolved action-needed banner should signal). */
+@keyframes famech-warning-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(217, 119, 6, 0);
+  }
+}
+.famech-warning-pulse {
+  animation: famech-warning-pulse 1.6s ease-out infinite;
 }
 
 /* MapHero (components/marketing/MapHero.tsx) — Leaflet pin/popup theming */
@@ -157,6 +197,15 @@
   font-size: 9px !important;
   padding: 0 4px !important;
   opacity: 0.7;
+}
+
+/* Dark-mode map: OSM only serves light tiles, so we fake a dark map with a
+   CSS filter (invert + hue-rotate corrects the color shift back to natural
+   hues) — applied only to the tile pane, never the marker/route/popup panes,
+   so our own green pins, route line, and white popup cards keep their real
+   colors instead of getting inverted too. */
+.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
 }
 
 /* Persistent mechanic name tags */

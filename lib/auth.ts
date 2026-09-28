@@ -33,15 +33,43 @@ export async function me() {
   return data
 }
 
-export async function updateMe(payload: Partial<Pick<User, "first_name" | "last_name" | "phone_number" | "email">>) {
+export async function updateMe(
+  payload: Partial<
+    Pick<User, "first_name" | "last_name" | "phone_number" | "email" | "notifications_enabled" | "location_enabled">
+  >
+) {
   const { data } = await api.patch<User>("/users/me/", payload)
   return data
+}
+
+export async function uploadAvatar(file: File) {
+  const formData = new FormData()
+  formData.append("avatar", file)
+  const { data } = await api.patch<User>("/users/me/", formData)
+  return data
+}
+
+export async function clearAvatar() {
+  const { data } = await api.patch<User>("/users/me/", { avatar: null })
+  return data
+}
+
+export async function changePassword(currentPassword: string, newPassword: string) {
+  await api.post("/users/change-password/", { current_password: currentPassword, new_password: newPassword })
 }
 
 export function logout() {
   localStorage.removeItem("access_token")
   localStorage.removeItem("refresh_token")
   localStorage.removeItem("role")
+}
+
+export async function requestPasswordReset(email: string) {
+  await api.post("/users/password-reset/", { email })
+}
+
+export async function confirmPasswordReset(uid: string, token: string, newPassword: string) {
+  await api.post("/users/password-reset/confirm/", { uid, token, new_password: newPassword })
 }
 
 export function getStoredRole(): Role | null {

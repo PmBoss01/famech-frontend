@@ -1,79 +1,147 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import Link from "next/link"
-import { Loader2, Wrench } from "lucide-react"
+import dynamic from "next/dynamic"
+import { useRouter } from "next/navigation"
+import { AlertTriangle, Clock, MapPinned, Search, ShieldX } from "lucide-react"
 
-import { RequestCard } from "@/components/cards/RequestCard"
+import { LocationConsentBanner } from "@/components/owner/LocationConsentBanner"
+import { ReportIssueButton } from "@/components/owner/ReportIssueButton"
+import { ServiceTypeSelector } from "@/components/owner/ServiceTypeSelector"
 import { me } from "@/lib/auth"
-import { listMyRequests } from "@/lib/requests"
-import type { ServiceRequest, User } from "@/lib/types"
+import type { OwnerVerificationStatus, ServiceCategory, User } from "@/lib/types"
+
+// Leaflet touches `window` at module-load time, which crashes server-side
+// rendering — load it client-only, same pattern as the marketing map.
+const OwnerMap = dynamic(() => import("@/components/owner/OwnerMap").then((m) => m.OwnerMap), {
+  ssr: false,
+  loading: () => <div className="h-[70vh] min-h-[420px] w-full animate-pulse bg-secondary" />,
+})
+
+// Full-bleed strip, styled as an actual warning (amber/red, not the brand
+// green — green reads as "all good", the opposite of "you need to act") with
+// a subtle attention pulse so it doesn't just blend into the page.
+function VerificationBanner({ status }: { status: OwnerVerificationStatus }) {
+  const router = useRouter()
+
+  if (status === "approved") return null
+
+  const copy: Record<
+    Exclude<OwnerVerificationStatus, "approved">,
+    { icon: typeof AlertTriangle; title: string; body: string; tone: "amber" | "red"; cta: string | null }
+  > = {
+    unverified: {
+      icon: AlertTriangle,
+      title: "Action needed: verify your identity",
+      body: "You can't request help until this is done — it only takes a minute.",
+      tone: "amber",
+      cta: "Verify now",
+    },
+    pending: {
+      icon: Clock,
+      title: "Verification in progress",
+      body: "We've got your documents and someone's reviewing them. Check back soon.",
+      tone: "amber",
+      cta: null,
+    },
+    rejected: {
+      icon: ShieldX,
+      title: "Action needed: verification was rejected",
+      body: "Something wasn't right with your last submission — please re-upload your documents.",
+      tone: "red",
+      cta: "Fix now",
+    },
+  }
+  const { icon: Icon, title, body, tone, cta } = copy[status]
+  const toneClasses =
+    tone === "red"
+      ? "border-destructive/30 bg-destructive/10 text-destructive"
+      : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+
+  return (
+    <div className={`flex w-full items-center gap-3 border-y px-6 py-3 ${toneClasses}`}>
+      <span
+        className={`famech-warning-pulse flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${tone === "red" ? "bg-destructive/15" : "bg-amber-500/20"}`}
+      >
+        <Icon className="h-4.5 w-4.5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">{title}</p>
+        <p className="truncate text-xs opacity-90">{body}</p>
+      </div>
+      {cta && (
+        <button
+          onClick={() => router.push("/owner/verification")}
+          className={`shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-white ${
+            tone === "red" ? "bg-destructive hover:bg-destructive/90" : "bg-amber-600 hover:bg-amber-700"
+          }`}
+        >
+          {cta}
+        </button>
+      )}
+    </div>
+  )
+}
 
 export default function OwnerDashboardPage() {
-  const [requests, setRequests] = useState<ServiceRequest[] | null>(null)
   const [account, setAccount] = useState<User | null>(null)
+  const [category, setCategory] = useState<ServiceCategory>("mechanic")
+  const [location, setLocation] = useState<{ lat: number; lon: number } | null>(null)
 
   useEffect(() => {
-    listMyRequests().then(setRequests)
     me().then(setAccount)
   }, [])
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-[13px] text-muted-foreground">Hello</p>
-          <h1 className="text-xl font-bold tracking-tight">{account?.username ?? " "}</h1>
+    <div>
+      {account && <VerificationBanner status={account.verification_status} />}
+
+      <div className="space-y-3 px-6 pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ServiceTypeSelector value={category} onChange={setCategory} />
+          <ReportIssueButton category={category} />
         </div>
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-sm font-bold text-accent-foreground">
-          {account?.username?.[0]?.toUpperCase()}
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="flex-1">
+            {account?.location_enabled ? (
+              <LocationConsentBanner onLocationResolved={(lat, lon) => setLocation({ lat, lon })} />
+            ) : (
+              <div className="flex items-center gap-2.5 rounded-xl border px-3 py-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                  <MapPinned className="h-3.5 w-3.5" />
+                </span>
+                <p className="truncate text-xs font-semibold text-muted-foreground">
+                  Location is off — turn it on in Profile &amp; settings.
+                </p>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs text-muted-foreground opacity-70">
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Search by name — coming soon</span>
+          </div>
         </div>
       </div>
 
-      <Link
-        href="/owner/requests/new"
-        className="relative block overflow-hidden rounded-[18px] p-5"
-        style={{ background: "#1C1917" }}
-      >
-        <div
-          className="absolute -right-8 -top-8 h-32 w-32 rounded-full"
-          style={{ background: "rgba(192,136,41,0.18)" }}
-        />
-        <div className="relative z-10 flex items-center gap-2.5">
-          <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px]" style={{ background: "#C08829" }}>
-            <Wrench className="h-4 w-4" style={{ color: "#1C1917" }} />
+      {/* Full-bleed — spans the entire main content width, edge to edge. */}
+      <div className="mt-5">
+        <OwnerMap serviceCategory={category} location={location} />
+      </div>
+
+      <div className="px-6 py-6">
+        <div className="flex items-start gap-3 rounded-2xl border border-dashed p-4">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
+            <MapPinned className="h-4.5 w-4.5" />
           </span>
-          <span className="text-[15.5px] font-bold text-white">Broken down?</span>
-        </div>
-        <p className="relative z-10 mt-3.5 text-[13.5px] leading-relaxed" style={{ color: "#D6D3D1" }}>
-          Get a nearby verified mechanic to come fix it, on the spot.
-        </p>
-        <div
-          className="relative z-10 mt-3.5 rounded-xl py-3 text-center text-sm font-bold"
-          style={{ background: "#C08829", color: "#1C1917" }}
-        >
-          Request a mechanic
-        </div>
-      </Link>
-
-      <div className="space-y-3">
-        <h2 className="text-[15px] font-bold">Your requests</h2>
-
-        {requests === null && (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          <div>
+            <p className="text-sm font-semibold">Live tracking — coming soon</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Once a provider accepts your request, you&apos;ll be able to track their location here in real time
+              as they make their way to you.
+            </p>
           </div>
-        )}
-
-        {requests?.length === 0 && (
-          <p className="rounded-2xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-            No requests yet — broken down? Tell us what&apos;s wrong above and we&apos;ll find a mechanic nearby.
-          </p>
-        )}
-
-        {requests?.map((request) => (
-          <RequestCard key={request.id} request={request} />
-        ))}
+        </div>
       </div>
     </div>
   )
