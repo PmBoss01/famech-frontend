@@ -16,7 +16,7 @@ export default function TermsPage() {
             <Logo size={32} />
             <span className="text-lg font-bold tracking-tight">FOMEC</span>
           </Link>
-          <ThemeToggle className="flex h-9 w-9 items-center justify-center rounded-full text-foreground/70 transition-colors hover:bg-accent hover:text-accent-foreground" />
+          <ThemeToggle className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-foreground/70 transition-colors hover:bg-accent hover:text-accent-foreground" />
         </div>
       </header>
 

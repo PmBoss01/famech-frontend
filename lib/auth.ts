@@ -1,5 +1,6 @@
 import { api } from "@/lib/api"
-import type { Role, User } from "@/lib/types"
+import { clearStoredProviderType, setStoredProviderType } from "@/lib/provider"
+import type { Role, ServiceCategory, User } from "@/lib/types"
 
 export interface RegisterPayload {
   username: string
@@ -11,21 +12,48 @@ export interface RegisterPayload {
   last_name?: string
 }
 
-export async function login(username: string, password: string) {
-  const { data } = await api.post<{ access: string; refresh: string }>("/auth/token/", {
-    username,
-    password,
+export type LoginResult = { twoFactorRequired: true; userId: string } | { twoFactorRequired: false; user: User }
+
+function storeSession(access: string, refresh: string) {
+  localStorage.setItem("access_token", access)
+  localStorage.setItem("refresh_token", refresh)
+}
+
+export async function login(username: string, password: string): Promise<LoginResult> {
+  const { data } = await api.post<
+    { access: string; refresh: string } | { two_factor_required: true; user_id: string }
+  >("/auth/token/", { username, password })
+
+  if ("two_factor_required" in data) {
+    return { twoFactorRequired: true, userId: data.user_id }
+  }
+  storeSession(data.access, data.refresh)
+  const user = await me()
+  localStorage.setItem("role", user.role)
+  return { twoFactorRequired: false, user }
+}
+
+export async function verifyLoginOtp(userId: string, code: string): Promise<User> {
+  const { data } = await api.post<{ access: string; refresh: string }>("/auth/verify-otp/", {
+    user_id: userId,
+    code,
   })
-  localStorage.setItem("access_token", data.access)
-  localStorage.setItem("refresh_token", data.refresh)
+  storeSession(data.access, data.refresh)
   const user = await me()
   localStorage.setItem("role", user.role)
   return user
 }
 
-export async function register(payload: RegisterPayload) {
+export async function register(payload: RegisterPayload, providerType?: ServiceCategory) {
   await api.post("/users/register/", payload)
-  return login(payload.username, payload.password)
+  if (providerType) setStoredProviderType(providerType)
+  // A brand-new account never has 2FA enabled yet, so this is always the
+  // non-challenge branch — nothing here needs to handle twoFactorRequired.
+  const result = await login(payload.username, payload.password)
+  if (result.twoFactorRequired) {
+    throw new Error("Unexpected two-factor challenge right after registration.")
+  }
+  return result.user
 }
 
 export async function me() {
@@ -35,7 +63,16 @@ export async function me() {
 
 export async function updateMe(
   payload: Partial<
-    Pick<User, "first_name" | "last_name" | "phone_number" | "email" | "notifications_enabled" | "location_enabled">
+    Pick<
+      User,
+      | "first_name"
+      | "last_name"
+      | "phone_number"
+      | "email"
+      | "notifications_enabled"
+      | "location_enabled"
+      | "two_factor_enabled"
+    >
   >
 ) {
   const { data } = await api.patch<User>("/users/me/", payload)
@@ -62,6 +99,7 @@ export function logout() {
   localStorage.removeItem("access_token")
   localStorage.removeItem("refresh_token")
   localStorage.removeItem("role")
+  clearStoredProviderType()
 }
 
 export async function requestPasswordReset(email: string) {

@@ -1,5 +1,6 @@
 import { api } from "@/lib/api"
-import type { Job, JobStatus, Paginated, PaymentInit, Rating } from "@/lib/types"
+import { fetchAllPages } from "@/lib/pagination"
+import type { CommissionBalance, Earnings, Job, JobStatus, Paginated, Rating } from "@/lib/types"
 
 export async function listMyJobs(status?: JobStatus) {
   const { data } = await api.get<Paginated<Job>>("/requests/jobs/", {
@@ -23,8 +24,9 @@ export async function declineJob(id: string) {
   return data
 }
 
-export async function completeJob(id: string) {
-  const { data } = await api.post<Job>(`/requests/jobs/${id}/complete/`)
+// Work done: the provider names what they charged; payment is then settled with the owner.
+export async function finishJob(id: string, amount: number) {
+  const { data } = await api.post<Job>(`/requests/jobs/${id}/finish/`, { amount: amount.toFixed(2) })
   return data
 }
 
@@ -33,12 +35,34 @@ export async function rateJob(id: string, payload: { score: number; comment?: st
   return data
 }
 
-export async function initiatePayment(id: string) {
-  const { data } = await api.post<PaymentInit>(`/requests/jobs/${id}/initiate_payment/`)
+export async function sendJobLocation(id: string, latitude: number, longitude: number) {
+  await api.post(`/requests/jobs/${id}/location/`, {
+    latitude: latitude.toFixed(6),
+    longitude: longitude.toFixed(6),
+  })
+}
+
+export async function getEarnings() {
+  const { data } = await api.get<Earnings>("/requests/jobs/earnings/")
   return data
 }
 
-export async function verifyPayment(id: string, reference: string) {
-  const { data } = await api.post<Job>(`/requests/jobs/${id}/verify_payment/`, { reference })
+export function listAllMyJobs(status: JobStatus) {
+  return fetchAllPages<Job>("/requests/jobs/", { status })
+}
+
+export async function getBalance() {
+  const { data } = await api.get<CommissionBalance>("/requests/jobs/balance/")
+  return data
+}
+
+// Returns the Paystack checkout URL to send the provider to.
+export async function settleBalance() {
+  const { data } = await api.post<{ reference: string; authorization_url: string }>("/requests/jobs/settle_balance/")
+  return data
+}
+
+export async function verifyBalance(reference: string) {
+  const { data } = await api.post<CommissionBalance>("/requests/jobs/verify_balance/", { reference })
   return data
 }

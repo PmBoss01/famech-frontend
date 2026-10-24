@@ -7,12 +7,14 @@ import { Check, Loader2, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { compressImage } from "@/lib/image"
 import { cn } from "@/lib/utils"
+import type { Role } from "@/lib/types"
 
 function DocumentPicker({
   id,
   step,
   label,
   hint,
+  optional = false,
   file,
   onChange,
 }: {
@@ -20,6 +22,7 @@ function DocumentPicker({
   step: number
   label: string
   hint: string
+  optional?: boolean
   file: File | null
   onChange: (file: File) => void
 }) {
@@ -56,7 +59,10 @@ function DocumentPicker({
       </span>
 
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">{label}</p>
+        <p className="text-sm font-semibold">
+          {label}
+          {optional && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(optional)</span>}
+        </p>
         <p className="truncate text-xs text-muted-foreground">{hint}</p>
       </div>
 
@@ -91,29 +97,38 @@ function DocumentPicker({
 
 export function VerificationForm({
   onSubmit,
+  role = "owner",
 }: {
   onSubmit: (formData: FormData) => Promise<void>
+  role?: Role
 }) {
   const [ghanaCardFront, setGhanaCardFront] = useState<File | null>(null)
   const [ghanaCardBack, setGhanaCardBack] = useState<File | null>(null)
   const [driversLicence, setDriversLicence] = useState<File | null>(null)
+  const [supportingDocument, setSupportingDocument] = useState<File | null>(null)
+  const isProvider = role !== "owner"
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const uploadedCount = [ghanaCardFront, ghanaCardBack, driversLicence].filter(Boolean).length
+  // Owners need all three; providers only need the Ghana Card (both sides) —
+  // their licence and a supporting document are optional extras.
+  const requiredCount = isProvider ? 2 : 3
+  const requiredFiles = isProvider ? [ghanaCardFront, ghanaCardBack] : [ghanaCardFront, ghanaCardBack, driversLicence]
+  const uploadedCount = requiredFiles.filter(Boolean).length
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!ghanaCardFront || !ghanaCardBack || !driversLicence) {
-      setError("All three documents are required.")
+    if (requiredFiles.some((f) => !f)) {
+      setError(isProvider ? "Both sides of your Ghana Card are required." : "All three documents are required.")
       return
     }
 
     const formData = new FormData()
-    formData.append("ghana_card_front", ghanaCardFront)
-    formData.append("ghana_card_back", ghanaCardBack)
-    formData.append("drivers_licence", driversLicence)
+    formData.append("ghana_card_front", ghanaCardFront!)
+    formData.append("ghana_card_back", ghanaCardBack!)
+    if (driversLicence) formData.append("drivers_licence", driversLicence)
+    if (supportingDocument) formData.append("supporting_document", supportingDocument)
 
     setSubmitting(true)
     try {
@@ -133,12 +148,12 @@ export function VerificationForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold text-muted-foreground">Documents</p>
-        <p className="text-xs font-semibold text-primary">{uploadedCount} of 3 uploaded</p>
+        <p className="text-xs font-semibold text-primary">{uploadedCount} of {requiredCount} required uploaded</p>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
         <div
           className="h-full rounded-full bg-primary transition-all duration-300"
-          style={{ width: `${(uploadedCount / 3) * 100}%` }}
+          style={{ width: `${(uploadedCount / requiredCount) * 100}%` }}
         />
       </div>
 
@@ -159,14 +174,27 @@ export function VerificationForm({
           file={ghanaCardBack}
           onChange={setGhanaCardBack}
         />
-        <DocumentPicker
-          id="drivers_licence"
-          step={3}
-          label="Driver's licence"
-          hint="Clear photo, all corners visible"
-          file={driversLicence}
-          onChange={setDriversLicence}
-        />
+        {!isProvider && (
+          <DocumentPicker
+            id="drivers_licence"
+            step={3}
+            label="Driver's licence"
+            hint="Clear photo, all corners visible"
+            file={driversLicence}
+            onChange={setDriversLicence}
+          />
+        )}
+        {isProvider && (
+          <DocumentPicker
+            id="supporting_document"
+            step={3}
+            label="Trade certificate or business registration"
+            hint="Anything that backs up your work — helps us verify you faster"
+            optional
+            file={supportingDocument}
+            onChange={setSupportingDocument}
+          />
+        )}
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}

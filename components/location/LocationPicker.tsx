@@ -1,16 +1,39 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import { LocateFixed, Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
+// Leaflet touches `window` at module-load time — client-only.
+const LocationMap = dynamic(() => import("@/components/location/LocationMap").then((m) => m.LocationMap), {
+  ssr: false,
+  loading: () => <div className="h-full w-full animate-pulse bg-secondary" />,
+})
+
 export interface LocationValue {
   latitude: string
   longitude: string
   landmark: string
+}
+
+// Free OpenStreetMap reverse geocoder — used only to suggest a landmark/area
+// name for the chosen point; failures are silent (the field stays editable).
+async function suggestLandmark(lat: number, lon: number): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&lat=${lat}&lon=${lon}`
+    )
+    if (!res.ok) return null
+    const data = (await res.json()) as { display_name?: string }
+    if (!data.display_name) return null
+    return data.display_name.split(",").slice(0, 3).join(",").trim()
+  } catch {
+    return null
+  }
 }
 
 export function LocationPicker({
@@ -24,6 +47,24 @@ export function LocationPicker({
   const [error, setError] = useState<string | null>(null)
   const hasCoordinates = Boolean(value.latitude && value.longitude)
 
+  // Latest value for the async landmark lookup, plus the last landmark we
+  // filled in ourselves — so a suggestion never overwrites what the user typed.
+  const valueRef = useRef(value)
+  valueRef.current = value // eslint-disable-line react-hooks/refs
+  const autoLandmarkRef = useRef<string | null>(null)
+
+  async function pick(lat: number, lon: number) {
+    onChange({ ...valueRef.current, latitude: lat.toFixed(6), longitude: lon.toFixed(6) })
+
+    const suggestion = await suggestLandmark(lat, lon)
+    const current = valueRef.current
+    const untouched = !current.landmark || current.landmark === autoLandmarkRef.current
+    if (suggestion && untouched) {
+      autoLandmarkRef.current = suggestion
+      onChange({ ...current, landmark: suggestion })
+    }
+  }
+
   function useCurrentLocation() {
     if (!navigator.geolocation) {
       setError("Geolocation isn't available on this device.")
@@ -33,15 +74,11 @@ export function LocationPicker({
     setError(null)
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        onChange({
-          ...value,
-          latitude: position.coords.latitude.toFixed(6),
-          longitude: position.coords.longitude.toFixed(6),
-        })
+        pick(position.coords.latitude, position.coords.longitude)
         setLocating(false)
       },
       () => {
-        setError("Couldn't get your location. Enter it manually or a nearby landmark below.")
+        setError("Couldn't get your location. Tap the map to drop a pin instead.")
         setLocating(false)
       }
     )
@@ -51,50 +88,27 @@ export function LocationPicker({
     <div className="space-y-3">
       <Label>Location</Label>
 
-      {hasCoordinates && (
-        <div
-          className="relative h-[110px] overflow-hidden rounded-2xl border"
-          style={{
-            backgroundColor: "var(--secondary)",
-            backgroundImage:
-              "repeating-linear-gradient(0deg, var(--border) 0px, var(--border) 1px, transparent 1px, transparent 24px), repeating-linear-gradient(90deg, var(--border) 0px, var(--border) 1px, transparent 1px, transparent 24px)",
-          }}
-        >
-          <svg
-            width="28"
-            height="28"
-            viewBox="0 0 24 24"
-            fill="var(--primary)"
-            stroke="var(--background)"
-            strokeWidth="1.5"
-            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full"
-          >
-            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-          </svg>
-          <div className="absolute bottom-2.5 right-2.5 rounded-lg border bg-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
-            {value.latitude}, {value.longitude}
-          </div>
-        </div>
-      )}
+      <div className="relative h-[220px] overflow-hidden rounded-2xl border">
+        <LocationMap
+          lat={hasCoordinates ? Number(value.latitude) : null}
+          lon={hasCoordinates ? Number(value.longitude) : null}
+          onPick={pick}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Use your current location, then drag the pin or tap the map to fine-tune it.
+      </p>
 
       <Button type="button" variant="outline" className="w-full" onClick={useCurrentLocation} disabled={locating}>
         {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
         Use my current location
       </Button>
       {error && <p className="text-xs text-destructive">{error}</p>}
+
+      {/* Set by the map — not hand-editable. */}
       <div className="grid grid-cols-2 gap-2">
-        <Input
-          placeholder="Latitude"
-          inputMode="decimal"
-          value={value.latitude}
-          onChange={(e) => onChange({ ...value, latitude: e.target.value })}
-        />
-        <Input
-          placeholder="Longitude"
-          inputMode="decimal"
-          value={value.longitude}
-          onChange={(e) => onChange({ ...value, longitude: e.target.value })}
-        />
+        <Input placeholder="Latitude" value={value.latitude} disabled readOnly className="cursor-not-allowed" />
+        <Input placeholder="Longitude" value={value.longitude} disabled readOnly className="cursor-not-allowed" />
       </div>
       <Input
         placeholder="Nearby landmark (e.g. near Shell station, East Legon)"

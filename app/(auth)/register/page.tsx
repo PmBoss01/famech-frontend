@@ -3,12 +3,13 @@
 import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { Car, Check, Disc, Loader2, Truck, Wrench, X } from "lucide-react"
+import { Car, Check, Loader2, X } from "lucide-react"
 import { isAxiosError } from "axios"
 
 import { AuthCard } from "@/components/auth/AuthCard"
 import { AuthError } from "@/components/auth/AuthError"
 import { AuthSplash } from "@/components/auth/AuthSplash"
+import { ServiceCategoryIcon } from "@/components/icons/ServiceCategoryIcon"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -25,13 +26,18 @@ import type { Role } from "@/lib/types"
 // than expanding the shared Role type with categories the API doesn't
 // understand yet.
 const SERVICE_TYPES = [
-  { value: "owner", label: "Car owner", description: "I need roadside help", icon: Car, role: "owner" as Role },
-  { value: "mechanic", label: "Mechanic", description: "I repair cars on-site", icon: Wrench, role: "mechanic" as Role },
-  { value: "vulcanizer", label: "Vulcanizer", description: "I handle tyres", icon: Disc, role: "mechanic" as Role },
-  { value: "towing", label: "Towing", description: "I recover vehicles", icon: Truck, role: "mechanic" as Role },
+  { value: "owner", label: "Car owner", description: "I need roadside help", role: "owner" as Role },
+  { value: "mechanic", label: "Mechanic", description: "I repair cars on-site", role: "mechanic" as Role },
+  { value: "vulcanizer", label: "Vulcanizer", description: "I handle tyres", role: "mechanic" as Role },
+  { value: "towing", label: "Towing", description: "I recover vehicles", role: "mechanic" as Role },
 ] as const
 
 type ServiceType = (typeof SERVICE_TYPES)[number]["value"]
+
+function ServiceTypeIcon({ value, className }: { value: ServiceType; className?: string }) {
+  if (value === "owner") return <Car className={className} />
+  return <ServiceCategoryIcon category={value} className={className} />
+}
 
 const PASSWORD_RULES: { key: string; label: string; test: (p: string) => boolean }[] = [
   { key: "length", label: "At least 8 characters", test: (p) => p.length >= 8 },
@@ -97,15 +103,18 @@ export default function RegisterPage() {
 
     setLoading(true)
     try {
-      await register({
-        username,
-        email,
-        phone_number: phoneNumber,
-        password,
-        role: selected!.role,
-        first_name: firstName,
-        last_name: lastName,
-      })
+      await register(
+        {
+          username,
+          email,
+          phone_number: phoneNumber,
+          password,
+          role: selected!.role,
+          first_name: firstName,
+          last_name: lastName,
+        },
+        selected!.value === "owner" ? undefined : selected!.value
+      )
       setShowSplash(true)
       setTimeout(() => router.push("/dashboard"), 2400)
     } catch (err) {
@@ -141,7 +150,7 @@ export default function RegisterPage() {
                     className="flex h-6 w-6 items-center justify-center rounded-md text-white"
                     style={{ background: "linear-gradient(135deg, #059669, #34D399)" }}
                   >
-                    <selected.icon className="h-3.5 w-3.5" />
+                    <ServiceTypeIcon value={selected.value} className="h-3.5 w-3.5" />
                   </span>
                 )}
                 <SelectValue placeholder="Select who you are" />
@@ -150,7 +159,7 @@ export default function RegisterPage() {
             <SelectContent>
               {SERVICE_TYPES.map((type) => (
                 <SelectItem key={type.value} value={type.value}>
-                  <type.icon className="h-4 w-4 text-muted-foreground" />
+                  <ServiceTypeIcon value={type.value} className="h-4 w-4 text-muted-foreground" />
                   <span>
                     <span className="block">{type.label}</span>
                   </span>

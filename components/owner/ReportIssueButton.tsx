@@ -7,15 +7,15 @@ import { Wrench } from "lucide-react"
 import { RequestForm } from "@/components/forms/RequestForm"
 import { Button } from "@/components/ui/button"
 import { Modal } from "@/components/ui/modal"
-import type { ServiceCategory, ServiceRequest } from "@/lib/types"
+import type { ServiceCategory } from "@/lib/types"
 
 export function ReportIssueButton({ category }: { category: ServiceCategory }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
 
-  function handleSuccess(request: ServiceRequest) {
+  function handleSuccess() {
     setOpen(false)
-    router.push(`/owner/requests/${request.id}`)
+    router.push("/owner/requests")
   }
 
   return (

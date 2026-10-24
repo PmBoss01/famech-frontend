@@ -4,11 +4,14 @@ import Image from "next/image"
 import Link from "next/link"
 import dynamic from "next/dynamic"
 import { motion } from "framer-motion"
-import { Check, CreditCard, Disc, Handshake, MapPin, Mic, Truck, Wrench } from "lucide-react"
+import { Check, CreditCard, Handshake, MapPin, Mic } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Logo } from "@/components/brand/Logo"
+import { ServiceCategoryIcon } from "@/components/icons/ServiceCategoryIcon"
+import { LandingChatWidget } from "@/components/marketing/LandingChatWidget"
+import type { ServiceCategory } from "@/lib/types"
 
 // Leaflet touches `window` at module-load time, which crashes server-side
 // rendering even inside a client component (Next still SSRs the initial
@@ -24,19 +27,19 @@ const NAV_LINKS = [
   { href: "#about", label: "About" },
 ]
 
-const FEATURES = [
+const FEATURES: { category: ServiceCategory; title: string; description: string }[] = [
   {
-    icon: Wrench,
+    category: "mechanic",
     title: "Mechanic — Car Repair",
     description: "On-site engine, brake, and general repairs from verified mechanics.",
   },
   {
-    icon: Disc,
+    category: "vulcanizer",
     title: "Vulcanizer — Tire Help",
     description: "Flat, burst, or worn tyres patched or replaced right where you are.",
   },
   {
-    icon: Truck,
+    category: "towing",
     title: "Towing — Vehicle Recovery",
     description: "Can't be fixed roadside? A tow operator gets you and your car to safety.",
   },
@@ -104,7 +107,7 @@ export default function Home() {
             >
               Get started
             </Button>
-            <ThemeToggle className="flex h-9 w-9 items-center justify-center rounded-full text-foreground/70 transition-colors hover:bg-accent hover:text-accent-foreground" />
+            <ThemeToggle className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-foreground/70 transition-colors hover:bg-accent hover:text-accent-foreground" />
           </div>
         </div>
       </header>
@@ -238,7 +241,7 @@ export default function Home() {
                 className="relative flex h-[46px] w-[46px] items-center justify-center rounded-2xl text-white shadow-md"
                 style={{ background: "linear-gradient(135deg, #059669, #34D399)" }}
               >
-                <feature.icon className="h-5.5 w-5.5" />
+                <ServiceCategoryIcon category={feature.category} className="h-5.5 w-5.5" />
               </span>
               <h3 className="relative mt-5 text-base font-bold">{feature.title}</h3>
               <p className="relative mt-1.5 text-[14.5px] leading-relaxed text-muted-foreground">{feature.description}</p>
@@ -356,6 +359,8 @@ export default function Home() {
         </div>
         <span className="text-[13px] text-muted-foreground/70">© 2026 FOMEC</span>
       </footer>
+
+      <LandingChatWidget />
     </div>
   )
 }

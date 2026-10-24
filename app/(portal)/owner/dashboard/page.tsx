@@ -2,14 +2,21 @@
 
 import { useEffect, useState } from "react"
 import dynamic from "next/dynamic"
-import { useRouter } from "next/navigation"
-import { AlertTriangle, Clock, MapPinned, Search, ShieldX } from "lucide-react"
+import Link from "next/link"
+import { Car, CheckCircle2, ClipboardList, MapPinned, Clock, Search, ShieldAlert, ShieldCheck, Timer } from "lucide-react"
 
 import { LocationConsentBanner } from "@/components/owner/LocationConsentBanner"
 import { ReportIssueButton } from "@/components/owner/ReportIssueButton"
+import { RequestCard } from "@/components/cards/RequestCard"
+import { ChatDialog } from "@/components/chat/ChatDialog"
+import { StatCard } from "@/components/portal/StatCard"
+import { TripProgress } from "@/components/portal/TripProgress"
+import { VerificationBanner } from "@/components/portal/VerificationBanner"
 import { ServiceTypeSelector } from "@/components/owner/ServiceTypeSelector"
-import { me } from "@/lib/auth"
-import type { OwnerVerificationStatus, ServiceCategory, User } from "@/lib/types"
+import { me, updateMe } from "@/lib/auth"
+import { distanceKm } from "@/lib/geo"
+import { listMyRequests } from "@/lib/requests"
+import type { ServiceCategory, ServiceRequest, User } from "@/lib/types"
 
 // Leaflet touches `window` at module-load time, which crashes server-side
 // rendering — load it client-only, same pattern as the marketing map.
@@ -18,131 +25,217 @@ const OwnerMap = dynamic(() => import("@/components/owner/OwnerMap").then((m) =>
   loading: () => <div className="h-[70vh] min-h-[420px] w-full animate-pulse bg-secondary" />,
 })
 
-// Full-bleed strip, styled as an actual warning (amber/red, not the brand
-// green — green reads as "all good", the opposite of "you need to act") with
-// a subtle attention pulse so it doesn't just blend into the page.
-function VerificationBanner({ status }: { status: OwnerVerificationStatus }) {
-  const router = useRouter()
-
-  if (status === "approved") return null
-
-  const copy: Record<
-    Exclude<OwnerVerificationStatus, "approved">,
-    { icon: typeof AlertTriangle; title: string; body: string; tone: "amber" | "red"; cta: string | null }
-  > = {
-    unverified: {
-      icon: AlertTriangle,
-      title: "Action needed: verify your identity",
-      body: "You can't request help until this is done — it only takes a minute.",
-      tone: "amber",
-      cta: "Verify now",
-    },
-    pending: {
-      icon: Clock,
-      title: "Verification in progress",
-      body: "We've got your documents and someone's reviewing them. Check back soon.",
-      tone: "amber",
-      cta: null,
-    },
-    rejected: {
-      icon: ShieldX,
-      title: "Action needed: verification was rejected",
-      body: "Something wasn't right with your last submission — please re-upload your documents.",
-      tone: "red",
-      cta: "Fix now",
-    },
-  }
-  const { icon: Icon, title, body, tone, cta } = copy[status]
-  const toneClasses =
-    tone === "red"
-      ? "border-destructive/30 bg-destructive/10 text-destructive"
-      : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-
-  return (
-    <div className={`flex w-full items-center gap-3 border-y px-6 py-3 ${toneClasses}`}>
-      <span
-        className={`famech-warning-pulse flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${tone === "red" ? "bg-destructive/15" : "bg-amber-500/20"}`}
-      >
-        <Icon className="h-4.5 w-4.5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold">{title}</p>
-        <p className="truncate text-xs opacity-90">{body}</p>
-      </div>
-      {cta && (
-        <button
-          onClick={() => router.push("/owner/verification")}
-          className={`shrink-0 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold text-white ${
-            tone === "red" ? "bg-destructive hover:bg-destructive/90" : "bg-amber-600 hover:bg-amber-700"
-          }`}
-        >
-          {cta}
-        </button>
-      )}
-    </div>
-  )
-}
-
 export default function OwnerDashboardPage() {
   const [account, setAccount] = useState<User | null>(null)
   const [category, setCategory] = useState<ServiceCategory>("mechanic")
   const [location, setLocation] = useState<{ lat: number; lon: number } | null>(null)
+  const [searchQuery, setSearchQuery] = useState("")
+  const [chat, setChat] = useState<{ jobId: string; name: string } | null>(null)
+  const [requests, setRequests] = useState<ServiceRequest[] | null>(null)
+
+  // Is a provider already on the way? (decides how often we refresh below)
+  const onTheWay = (requests ?? []).some((r) => r.status === "accepted")
 
   useEffect(() => {
     me().then(setAccount)
-  }, [])
+    const loadRequests = () =>
+      listMyRequests()
+        .then(setRequests)
+        .catch(() => setRequests((prev) => prev ?? []))
+    loadRequests()
+    // Keep the active-request card live (status, who's being asked, countdown).
+    // Every 4s while a provider is on the way so their movement looks live.
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") loadRequests()
+    }, onTheWay ? 4000 : 8000)
+    return () => clearInterval(interval)
+  }, [onTheWay])
+
+  // The Location toggle in Profile & settings is our record of whether the
+  // browser has actually granted geolocation — not a separate preference —
+  // so the moment the banner's "Turn on" button confirms that, this is what
+  // updates it, keeping the two in sync instead of showing an account-level
+  // "on" next to a banner still asking to turn it on.
+  async function handleLocationGranted() {
+    if (account && !account.location_enabled) {
+      setAccount(await updateMe({ location_enabled: true }))
+    }
+  }
+
+  // Live only: accepted, or pending with a provider still being asked. A
+  // request nobody answered in time (expired) isn't live, so it stays off here.
+  // An accepted request whose provider is sharing their location: shown on the
+  // map as a live trip, with time left.
+  const tripRequest = (requests ?? []).find(
+    (r) => r.status === "accepted" && r.jobs.some((j) => j.status === "accepted" && j.mechanic_latitude)
+  )
+  const tripJob = tripRequest?.jobs.find((j) => j.status === "accepted")
+  const PIN_COLORS = { mechanic: "#E11D48", vulcanizer: "#D97706", towing: "#2563EB" } as const
+  const trip =
+    tripRequest && tripJob?.mechanic_latitude && tripJob.mechanic_longitude
+      ? {
+          provider: {
+            lat: parseFloat(tripJob.mechanic_latitude),
+            lon: parseFloat(tripJob.mechanic_longitude),
+            name: tripJob.mechanic_name,
+            avatar: tripJob.mechanic_avatar,
+            color: PIN_COLORS[tripRequest.service_category],
+            profileId: tripJob.mechanic_profile_id,
+          },
+          dest: { lat: parseFloat(tripRequest.latitude), lon: parseFloat(tripRequest.longitude) },
+        }
+      : null
+
+  const activeRequests = (requests ?? [])
+    .filter((r) => r.status === "accepted" || (r.status === "pending" && r.search_state === "searching"))
+    .slice(0, 2)
 
   return (
     <div>
-      {account && <VerificationBanner status={account.verification_status} />}
+      {account && <VerificationBanner status={account.verification_status} role="owner" />}
 
       <div className="space-y-3 px-6 pt-5">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+            <Car className="h-5 w-5" />
+          </span>
+          <div>
+            <h1 className="text-lg font-bold leading-tight tracking-tight">Car owner dashboard</h1>
+            <p className="text-xs text-muted-foreground">Find and request help from verified providers near you.</p>
+          </div>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ServiceTypeSelector value={category} onChange={setCategory} />
-          <ReportIssueButton category={category} />
+          <div className="flex items-center gap-2">
+            <div className="flex w-[280px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs focus-within:ring-2 focus-within:ring-ring/50">
+              <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by name"
+                className="w-full bg-transparent outline-none placeholder:text-muted-foreground"
+              />
+            </div>
+            <ReportIssueButton category={category} />
+          </div>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="flex-1">
-            {account?.location_enabled ? (
-              <LocationConsentBanner onLocationResolved={(lat, lon) => setLocation({ lat, lon })} />
-            ) : (
-              <div className="flex items-center gap-2.5 rounded-xl border px-3 py-2">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-                  <MapPinned className="h-3.5 w-3.5" />
-                </span>
-                <p className="truncate text-xs font-semibold text-muted-foreground">
-                  Location is off — turn it on in Profile &amp; settings.
-                </p>
-              </div>
-            )}
-          </div>
-          <div className="flex items-center gap-2 rounded-xl border px-3 py-2 text-xs text-muted-foreground opacity-70">
-            <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Search by name — coming soon</span>
-          </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard
+            tone="emerald"
+            icon={ClipboardList}
+            label="Requests"
+            value={requests ? String(requests.length) : "—"}
+            hint="All time"
+          />
+          <StatCard
+            tone="blue"
+            icon={Timer}
+            label="Active"
+            value={requests ? String(requests.filter((r) => r.status === "pending" || r.status === "accepted").length) : "—"}
+            hint="Waiting or on the way"
+          />
+          <StatCard
+            tone="teal"
+            icon={CheckCircle2}
+            label="Completed"
+            value={requests ? String(requests.filter((r) => r.status === "completed").length) : "—"}
+            hint="Fixed"
+          />
+          <Link href="/owner/verification" className="block">
+            <StatCard
+              tone={account?.verification_status === "approved" ? "emerald" : "amber"}
+              icon={
+                account?.verification_status === "approved"
+                  ? ShieldCheck
+                  : account?.verification_status === "pending"
+                    ? Clock
+                    : ShieldAlert
+              }
+              label="Identity"
+              value={
+                !account
+                  ? "—"
+                  : {
+                      approved: "Verified",
+                      pending: "In review",
+                      rejected: "Rejected",
+                      unverified: "Not verified",
+                    }[account.verification_status]
+              }
+              hint={
+                account?.verification_status === "approved"
+                  ? "You can request help"
+                  : account?.verification_status === "pending"
+                    ? "Usually within 24 hours"
+                    : "Tap to verify"
+              }
+            />
+          </Link>
         </div>
+
+        <LocationConsentBanner
+          onLocationResolved={(lat, lon) => setLocation({ lat, lon })}
+          onGranted={handleLocationGranted}
+        />
       </div>
+
+      {tripJob && trip && (
+        <div className="px-6 pt-5">
+          <TripProgress
+            jobId={tripJob.id}
+            remainingKm={distanceKm(trip.provider.lat, trip.provider.lon, trip.dest.lat, trip.dest.lon)}
+            title={`${tripJob.mechanic_name} is on the way`}
+          />
+        </div>
+      )}
 
       {/* Full-bleed — spans the entire main content width, edge to edge. */}
       <div className="mt-5">
-        <OwnerMap serviceCategory={category} location={location} />
+        <OwnerMap
+          serviceCategory={category}
+          location={location}
+          searchQuery={searchQuery}
+          ownerAvatar={account?.avatar ?? null}
+          ownerInitial={account?.username ?? "?"}
+          trip={trip}
+        />
       </div>
 
       <div className="px-6 py-6">
-        <div className="flex items-start gap-3 rounded-2xl border border-dashed p-4">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
-            <MapPinned className="h-4.5 w-4.5" />
-          </span>
-          <div>
-            <p className="text-sm font-semibold">Live tracking — coming soon</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Once a provider accepts your request, you&apos;ll be able to track their location here in real time
-              as they make their way to you.
-            </p>
+        {activeRequests.length > 0 ? (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold">Your active request{activeRequests.length > 1 ? "s" : ""}</h2>
+              <Link href="/owner/requests" className="text-xs font-semibold text-primary hover:underline">
+                See all
+              </Link>
+            </div>
+            {activeRequests.map((request) => (
+              <RequestCard
+                key={request.id}
+                request={request}
+                onExpire={() => listMyRequests().then(setRequests)}
+                onChat={(jobId, name) => setChat({ jobId, name })}
+              />
+            ))}
           </div>
-        </div>
+        ) : (
+          <div className="flex items-start gap-3 rounded-2xl border border-dashed p-4">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
+              <MapPinned className="h-4.5 w-4.5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold">Live tracking</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Once a provider accepts your request, you&apos;ll see them moving toward you here and can chat with
+                them.
+              </p>
+            </div>
+          </div>
+        )}
       </div>
+      {chat && <ChatDialog open onClose={() => setChat(null)} jobId={chat.jobId} otherName={chat.name} />}
     </div>
   )
 }

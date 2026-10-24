@@ -9,10 +9,15 @@ export function Logo({
   size = 36,
   className,
   priority,
+  variant = "default",
 }: {
   size?: number
   className?: string
   priority?: boolean
+  // "white" is a plain white silhouette of the same glyph — for placing the
+  // mark on the brand-green gradient (auth splash) where the default
+  // green-on-green version has almost no contrast.
+  variant?: "default" | "white"
 }) {
   const width = Math.round(size * 1.1667)
   return (
@@ -21,7 +26,7 @@ export function Logo({
       style={{ position: "relative", height: size, width, display: "inline-block", overflow: "hidden", flexShrink: 0 }}
     >
       <Image
-        src="/logo.png"
+        src={variant === "white" ? "/logo-white.png" : "/logo.png"}
         alt="FOMEC"
         fill
         priority={priority}

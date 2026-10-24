@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react"
 import L from "leaflet"
 import "leaflet/dist/leaflet.css"
 
+import { addThemedTiles } from "@/lib/map-tiles"
+
 const OWNER: [number, number] = [5.6037, -0.187]
 
 const MECHANICS = [
@@ -68,7 +70,7 @@ function pinIcon(svgPath: string, background: string, size: number, pulsing = fa
 }
 
 function popupHtml(inner: string) {
-  return `<div style="font-family:var(--font-space-grotesk,inherit);min-width:150px">${inner}</div>`
+  return `<div style="font-family:var(--font-poppins,inherit);min-width:150px">${inner}</div>`
 }
 
 function distanceKm([lat1, lon1]: [number, number], [lat2, lon2]: [number, number]) {
@@ -173,10 +175,7 @@ export function MapHero() {
       renderer: L.svg(),
     })
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap",
-      maxZoom: 19,
-    }).addTo(map)
+    const removeTiles = addThemedTiles(map)
 
     const timeouts: ReturnType<typeof setTimeout>[] = []
     const after = (ms: number, fn: () => void) => timeouts.push(setTimeout(fn, ms))
@@ -386,6 +385,7 @@ export function MapHero() {
     return () => {
       timeouts.forEach(clearTimeout)
       cancelTravel?.()
+      removeTiles()
       map.remove()
     }
   }, [])

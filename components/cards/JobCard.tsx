@@ -1,29 +1,18 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
-import { Check, Image as ImageIcon, Loader2, MapPin, Mic, X } from "lucide-react"
+import { ArrowRight, Image as ImageIcon, MapPin, Mic, Navigation } from "lucide-react"
 
+import { ElapsedTimer } from "@/components/cards/ElapsedTimer"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { acceptJob, declineJob } from "@/lib/jobs"
 import { statusBadgeClass } from "@/lib/status"
 import type { Job } from "@/lib/types"
 
-export function JobCard({ job, onUpdate }: { job: Job; onUpdate: () => void }) {
-  const [pending, setPending] = useState<"accept" | "decline" | null>(null)
-
-  async function handle(action: "accept" | "decline") {
-    setPending(action)
-    try {
-      if (action === "accept") await acceptJob(job.id)
-      else await declineJob(job.id)
-      onUpdate()
-    } finally {
-      setPending(null)
-    }
-  }
-
+// A request waiting on the provider. There's deliberately no Accept/Decline
+// here: they open the request, read what the owner sent, weigh up whether they
+// can do the job, and decide on the request page.
+export function JobCard({ job }: { job: Job; onUpdate?: () => void }) {
   return (
     <div className="rounded-2xl border bg-card p-4">
       <div className="flex items-start justify-between gap-3">
@@ -33,6 +22,12 @@ export function JobCard({ job, onUpdate }: { job: Job; onUpdate: () => void }) {
         <Badge className={statusBadgeClass(job.status)}>{job.status}</Badge>
       </div>
       <div className="mt-2.5 flex items-center gap-3 text-xs text-muted-foreground">
+        {job.distance_km !== null && (
+          <span className="flex items-center gap-1 font-semibold text-foreground">
+            <Navigation className="h-3.5 w-3.5 text-primary" />
+            {job.distance_km < 0.1 ? "On your doorstep" : `${job.distance_km} km away`}
+          </span>
+        )}
         {job.request.location_landmark && (
           <span className="flex items-center gap-1">
             <MapPin className="h-3.5 w-3.5" />
@@ -57,20 +52,11 @@ export function JobCard({ job, onUpdate }: { job: Job; onUpdate: () => void }) {
         )}
       </div>
       {job.status === "pending" && (
-        <div className="mt-3 flex gap-2">
-          <Button size="sm" className="flex-1" disabled={pending !== null} onClick={() => handle("accept")}>
-            {pending === "accept" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-            Accept
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="flex-1"
-            disabled={pending !== null}
-            onClick={() => handle("decline")}
-          >
-            {pending === "decline" ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
-            Decline
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <ElapsedTimer since={job.offered_at ?? job.created_at} until={job.expires_at} />
+          <Button size="sm" nativeButton={false} render={<Link href={`/mechanic/jobs/${job.id}`} />}>
+            Review request
+            <ArrowRight className="h-4 w-4" />
           </Button>
         </div>
       )}

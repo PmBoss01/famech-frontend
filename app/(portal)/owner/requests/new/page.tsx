@@ -22,14 +22,16 @@ export default function NewRequestPage() {
   }, [router])
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 px-5 py-6 sm:px-8">
+    <div className="mx-auto max-w-3xl space-y-6 px-5 py-6 sm:px-8">
       <TopBar title="New request" />
       <p className="-mt-4 text-sm text-muted-foreground">
         Describe the problem and your location — nearby mechanics will be notified right away.
       </p>
-      <Suspense fallback={null}>
-        <RequestForm />
-      </Suspense>
+      <div className="rounded-2xl border bg-card px-6 py-7 shadow-sm sm:px-8 sm:py-9">
+        <Suspense fallback={null}>
+          <RequestForm />
+        </Suspense>
+      </div>
     </div>
   )
 }

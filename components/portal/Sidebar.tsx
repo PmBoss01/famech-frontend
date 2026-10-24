@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { ChevronsLeft, ChevronsRight, Clock, Home, LifeBuoy, LogOut, Plus, ShieldCheck, Tag } from "lucide-react"
+import { Activity, Briefcase, ChevronsLeft, Star, Wallet, ChevronsRight, Clock, Home, LifeBuoy, LogOut, Plus, ShieldCheck, Tag } from "lucide-react"
 
 import { Logo } from "@/components/brand/Logo"
 import { AccountAvatar } from "@/components/portal/AccountAvatar"
 import { useAccount } from "@/components/portal/AccountProvider"
 import { ConfirmModal } from "@/components/portal/ConfirmModal"
+import { RoleBadge } from "@/components/portal/RoleBadge"
 import { DiscountModal } from "@/components/portal/DiscountModal"
 import { SupportModal } from "@/components/portal/SupportModal"
 import { logout } from "@/lib/auth"
@@ -25,11 +26,16 @@ const NAV_ITEMS: Record<Role, NavItem[]> = {
   owner: [
     { href: "/owner/dashboard", label: "Dashboard", icon: Home },
     { href: "/owner/requests/new", label: "New request", icon: Plus },
+    { href: "/owner/requests", label: "Active requests", icon: Activity },
     { href: "/owner/verification", label: "Verification", icon: ShieldCheck },
     { href: "/owner/history", label: "History", icon: Clock },
   ],
   mechanic: [
     { href: "/mechanic/dashboard", label: "Dashboard", icon: Home },
+    { href: "/mechanic/earnings", label: "Earnings", icon: Wallet },
+    { href: "/mechanic/reviews", label: "Reviews", icon: Star },
+    { href: "/mechanic/business", label: "Business profile", icon: Briefcase },
+    { href: "/mechanic/verification", label: "Verification", icon: ShieldCheck },
     { href: "/mechanic/history", label: "History", icon: Clock },
   ],
 }
@@ -88,9 +94,18 @@ export function Sidebar({ role, className }: { role: Role; className?: string })
         </button>
       </div>
 
+      <div className={cn("px-4 pb-4", collapsed && "flex justify-center px-0")}>
+        <RoleBadge compact={collapsed} />
+      </div>
+
       <nav className="flex-1 space-y-1 px-3">
         {NAV_ITEMS[role].map((item) => {
-          const active = pathname === item.href
+          // Most specific match wins, so /owner/requests/new lights up "New
+          // request" only, while /owner/requests/<id> lights up "Active requests".
+          const best = NAV_ITEMS[role]
+            .filter((i) => pathname === i.href || pathname.startsWith(`${i.href}/`))
+            .sort((a, b) => b.href.length - a.href.length)[0]
+          const active = best?.href === item.href
           return (
             <Link
               key={item.href}
@@ -112,17 +127,19 @@ export function Sidebar({ role, className }: { role: Role; className?: string })
       </nav>
 
       <div className="space-y-1 px-3">
-        <button
-          onClick={() => setDiscountOpen(true)}
-          title={collapsed ? "Discount" : undefined}
-          className={cn(
-            "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
-            collapsed && "justify-center px-0"
-          )}
-        >
-          <Tag className="h-[18px] w-[18px] shrink-0" />
-          {!collapsed && "Discount"}
-        </button>
+        {role === "owner" && (
+          <button
+            onClick={() => setDiscountOpen(true)}
+            title={collapsed ? "Discount" : undefined}
+            className={cn(
+              "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
+              collapsed && "justify-center px-0"
+            )}
+          >
+            <Tag className="h-[18px] w-[18px] shrink-0" />
+            {!collapsed && "Discount"}
+          </button>
+        )}
         <button
           onClick={() => setSupportOpen(true)}
           title={collapsed ? "Support" : undefined}
@@ -141,7 +158,7 @@ export function Sidebar({ role, className }: { role: Role; className?: string })
           onClick={() => setConfirmingLogout(true)}
           title={collapsed ? "Log out" : undefined}
           className={cn(
-            "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive hover:text-white",
+            "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/15 hover:text-destructive",
             collapsed && "justify-center px-0"
           )}
         >
@@ -176,7 +193,7 @@ export function Sidebar({ role, className }: { role: Role; className?: string })
         confirmLabel="Log out"
       />
       <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />
-      <DiscountModal open={discountOpen} onClose={() => setDiscountOpen(false)} />
+      {role === "owner" && <DiscountModal open={discountOpen} onClose={() => setDiscountOpen(false)} />}
     </aside>
   )
 }

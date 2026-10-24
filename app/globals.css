@@ -7,7 +7,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-space-grotesk);
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -154,6 +154,45 @@
   animation: famech-heartbeat 1.8s ease-in-out infinite;
 }
 
+@keyframes famech-splash-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.famech-splash-in {
+  animation: famech-splash-in 0.5s ease-out both;
+}
+.famech-splash-in-delay {
+  animation-delay: 0.15s;
+}
+
+@keyframes famech-dot-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+.famech-dot {
+  animation: famech-dot-bounce 1.2s ease-in-out infinite;
+}
+.famech-dot-2 {
+  animation-delay: 0.15s;
+}
+.famech-dot-3 {
+  animation-delay: 0.3s;
+}
+
 /* Owner dashboard verification banner — an amber attention ring, distinct
    from famech-pulse's green (which reads as "good/available", the opposite
    of what an unresolved action-needed banner should signal). */
@@ -199,14 +238,30 @@
   opacity: 0.7;
 }
 
+/* Hairline lines across the map were gaps between adjacent tiles: at
+   fractional display scaling (e.g. 114% zoom/DPR) tiles land on sub-pixel
+   boundaries and the container's background shows through. Two fixes: tiles
+   overlap by half a pixel, and the container background is set to match the
+   tile ground colour so any remaining gap is invisible. */
+.leaflet-tile-container img.leaflet-tile {
+  width: 256.5px !important;
+  height: 256.5px !important;
+}
+.leaflet-container {
+  background: #e8e4dc;
+}
+
 /* Dark-mode map: OSM only serves light tiles, so we fake a dark map with a
-   CSS filter (invert + hue-rotate corrects the color shift back to natural
-   hues) — applied only to the tile pane, never the marker/route/popup panes,
-   so our own green pins, route line, and white popup cards keep their real
-   colors instead of getting inverted too. */
-.dark .leaflet-tile-pane {
+   CSS filter applied per tile (invert + hue-rotate corrects the colour shift
+   back to natural hues) — only within the tile pane, so our pins, route and
+   popups keep their real colours. */
+.dark .leaflet-container {
+  background: #242424;
+}
+.dark .leaflet-tile-pane .leaflet-tile {
   filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
 }
+
 
 /* Persistent mechanic name tags */
 .leaflet-tooltip.famech-map-label {
@@ -240,4 +295,101 @@
   transform-box: fill-box;
   transform-origin: 0% 50%;
   animation: famech-flag-wave 1.4s ease-in-out infinite;
+}
+
+/* Provider "new request" alert (components/mechanics/NewRequestAlert.tsx):
+   slides in, keeps a soft glow so it can't be missed, and the bell rings. */
+@keyframes famech-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.famech-alert-in {
+  animation: famech-alert-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes famech-alert-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(5, 150, 105, 0);
+  }
+}
+.famech-alert-glow {
+  animation: famech-alert-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both, famech-alert-glow 2.2s ease-in-out 0.6s infinite;
+}
+
+@keyframes famech-bell-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  10%,
+  30%,
+  50% {
+    transform: rotate(14deg);
+  }
+  20%,
+  40%,
+  60% {
+    transform: rotate(-14deg);
+  }
+  70% {
+    transform: rotate(0);
+  }
+}
+.famech-bell-ring {
+  transform-origin: 50% 10%;
+  animation: famech-bell-ring 2.4s ease-in-out infinite;
+}
+
+@keyframes famech-row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.famech-row-in {
+  animation: famech-row-in 0.4s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .famech-alert-in,
+  .famech-alert-glow,
+  .famech-bell-ring,
+  .famech-row-in {
+    animation: none;
+  }
+}
+
+
+/* Toasts (components/ui/toast.tsx) */
+@keyframes famech-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+.famech-toast-in {
+  animation: famech-toast-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .famech-toast-in {
+    animation: none;
+  }
 }

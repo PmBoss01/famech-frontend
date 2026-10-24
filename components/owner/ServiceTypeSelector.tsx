@@ -1,14 +1,13 @@
 "use client"
 
-import { Disc, Truck, Wrench } from "lucide-react"
-
+import { ServiceCategoryIcon } from "@/components/icons/ServiceCategoryIcon"
 import { cn } from "@/lib/utils"
 import type { ServiceCategory } from "@/lib/types"
 
-const OPTIONS: { value: ServiceCategory; label: string; icon: typeof Wrench }[] = [
-  { value: "mechanic", label: "Mechanic", icon: Wrench },
-  { value: "vulcanizer", label: "Vulcanizer", icon: Disc },
-  { value: "towing", label: "Towing", icon: Truck },
+const OPTIONS: { value: ServiceCategory; label: string }[] = [
+  { value: "mechanic", label: "Mechanic" },
+  { value: "vulcanizer", label: "Vulcanizer" },
+  { value: "towing", label: "Towing" },
 ]
 
 export function ServiceTypeSelector({
@@ -32,7 +31,7 @@ export function ServiceTypeSelector({
               active ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <option.icon className="h-3.5 w-3.5" />
+            <ServiceCategoryIcon category={option.value} className="h-3.5 w-3.5" />
             {option.label}
           </button>
         )

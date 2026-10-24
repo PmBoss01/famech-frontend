@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Loader2 } from "lucide-react"
+import { isAxiosError } from "axios"
 
 import { AuthCard } from "@/components/auth/AuthCard"
 import { AuthError } from "@/components/auth/AuthError"
@@ -13,7 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { PasswordInput } from "@/components/ui/password-input"
-import { login } from "@/lib/auth"
+import { login, verifyLoginOtp } from "@/lib/auth"
 
 // Only the username is ever persisted — a password (even a "remembered" one)
 // should never be written to localStorage/cookies in plain form, so "Remember
@@ -29,6 +30,13 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [showSplash, setShowSplash] = useState(false)
+
+  // Set once the password step succeeds for a 2FA-enabled account — switches
+  // the card over to the code-entry step instead of navigating on.
+  const [otpUserId, setOtpUserId] = useState<string | null>(null)
+  const [otpCode, setOtpCode] = useState("")
+  const [otpLoading, setOtpLoading] = useState(false)
+  const [otpError, setOtpError] = useState<string | null>(null)
 
   useEffect(() => {
     // localStorage only exists client-side, so this can't be read during the
@@ -49,6 +57,16 @@ export default function LoginPage() {
     return errors
   }
 
+  function finishLogin() {
+    if (rememberMe) {
+      localStorage.setItem(REMEMBERED_USERNAME_KEY, username)
+    } else {
+      localStorage.removeItem(REMEMBERED_USERNAME_KEY)
+    }
+    setShowSplash(true)
+    setTimeout(() => router.push("/dashboard"), 2400)
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
@@ -58,22 +76,77 @@ export default function LoginPage() {
 
     setLoading(true)
     try {
-      await login(username, password)
-      if (rememberMe) {
-        localStorage.setItem(REMEMBERED_USERNAME_KEY, username)
-      } else {
-        localStorage.removeItem(REMEMBERED_USERNAME_KEY)
+      const result = await login(username, password)
+      if (result.twoFactorRequired) {
+        setOtpUserId(result.userId)
+        setLoading(false)
+        return
       }
-      setShowSplash(true)
-      setTimeout(() => router.push("/dashboard"), 2400)
+      finishLogin()
     } catch {
       setError("Incorrect username or password.")
       setLoading(false)
     }
   }
 
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault()
+    if (!otpUserId) return
+    setOtpError(null)
+    setOtpLoading(true)
+    try {
+      await verifyLoginOtp(otpUserId, otpCode.trim())
+      finishLogin()
+    } catch (err) {
+      setOtpError(
+        isAxiosError(err) && err.response?.data?.detail ? err.response.data.detail : "Couldn't verify that code."
+      )
+      setOtpLoading(false)
+    }
+  }
+
   if (showSplash) {
     return <AuthSplash label="Logging in..." />
+  }
+
+  if (otpUserId) {
+    return (
+      <AuthCard title="Check your email" subtitle="Enter the 6-digit code we just sent you">
+        {otpError && <AuthError message={otpError} onDismiss={() => setOtpError(null)} />}
+        <form onSubmit={handleVerifyOtp} className="space-y-4" noValidate>
+          <div className="space-y-2">
+            <Label htmlFor="otp_code" required>
+              Sign-in code
+            </Label>
+            <Input
+              id="otp_code"
+              inputMode="numeric"
+              placeholder="123456"
+              maxLength={6}
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+              className="text-center text-lg tracking-[0.4em]"
+              autoFocus
+            />
+          </div>
+          <Button type="submit" className="w-full" disabled={otpLoading || otpCode.trim().length !== 6}>
+            {otpLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+            Verify &amp; sign in
+          </Button>
+          <button
+            type="button"
+            onClick={() => {
+              setOtpUserId(null)
+              setOtpCode("")
+              setOtpError(null)
+            }}
+            className="w-full cursor-pointer text-center text-xs font-medium text-muted-foreground hover:text-foreground"
+          >
+            Back to sign in
+          </button>
+        </form>
+      </AuthCard>
+    )
   }
 
   return (

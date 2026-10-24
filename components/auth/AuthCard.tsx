@@ -73,7 +73,7 @@ export function AuthCard({
           }}
         />
       ))}
-      <ThemeToggle className="fixed right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full text-foreground/70 transition-colors hover:bg-accent hover:text-accent-foreground" />
+      <ThemeToggle className="fixed right-4 top-4 z-10 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-foreground/70 transition-colors hover:bg-accent hover:text-accent-foreground" />
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}

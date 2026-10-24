@@ -15,8 +15,16 @@ type PermState = "checking" | "granted" | "prompt" | "denied" | "unsupported"
 // when it's genuinely needed.
 export function LocationConsentBanner({
   onLocationResolved,
+  onGranted,
 }: {
   onLocationResolved: (lat: number, lon: number) => void
+  // Fires only from the explicit "Turn on" click below — not from the silent
+  // auto-resolve on mount when permission was already granted in an earlier
+  // session. That distinction matters: it's what the account's stored
+  // location_enabled preference syncs to, so a user who explicitly turns
+  // location off again later doesn't get silently flipped back on just
+  // because the browser permission itself is still granted.
+  onGranted?: () => void
 }) {
   const [permState, setPermState] = useState<PermState>("checking")
   const [requesting, setRequesting] = useState(false)
@@ -55,6 +63,7 @@ export function LocationConsentBanner({
     navigator.geolocation.getCurrentPosition(
       (position) => {
         onLocationResolved(position.coords.latitude, position.coords.longitude)
+        onGranted?.()
         setPermState("granted")
         setRequesting(false)
       },
