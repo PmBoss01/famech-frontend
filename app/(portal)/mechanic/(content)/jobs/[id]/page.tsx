@@ -19,7 +19,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { PhotoGallery } from "@/components/ui/photo-gallery"
 import { useToast } from "@/components/ui/toast"
-import { distanceKm } from "@/lib/geo"
+import { distanceKm, formatEta } from "@/lib/geo"
+import { formatEtaSeconds, useJobRoute, useRouteProgress } from "@/lib/routes"
 import { acceptJob, declineJob, finishJob, getJob } from "@/lib/jobs"
 import { getMyProfile } from "@/lib/mechanics"
 import { PROVIDER_LABELS } from "@/lib/provider"
@@ -91,6 +92,12 @@ export default function JobDetailPage() {
     }, 10_000)
     return () => clearInterval(interval)
   }, [id, openJob])
+
+  // The road route from you to the customer (the server plans it from the
+  // position you share). Null when road routing isn't available.
+  const routeFrom = job?.status === "accepted" && myPosition ? { lat: myPosition.lat, lon: myPosition.lon } : null
+  const route = useJobRoute(job?.id ?? null, routeFrom !== null)
+  const routeProgress = useRouteProgress(route, routeFrom)
 
   if (notFound) {
     return (
@@ -170,7 +177,17 @@ export default function JobDetailPage() {
   // Once the job is accepted the provider's pin follows them live; before that it
   // shows their base so they can judge the distance.
   const youAt = job.status === "accepted" && myPosition ? myPosition : base
-  const remainingKm = job.status === "accepted" && youAt ? distanceKm(youAt.lat, youAt.lon, reqLat, reqLon) : null
+  // Along the road when we have a route, otherwise as the crow flies.
+  const remainingKm = routeProgress
+    ? routeProgress.remainingMeters / 1000
+    : job.status === "accepted" && youAt
+      ? distanceKm(youAt.lat, youAt.lon, reqLat, reqLon)
+      : null
+  const etaLabel = routeProgress
+    ? formatEtaSeconds(routeProgress.remainingSeconds, routeProgress.remainingMeters)
+    : remainingKm !== null
+      ? formatEta(remainingKm)
+      : undefined
   const distanceLabel =
     job.distance_km === null ? "—" : job.distance_km < 0.1 ? "On your doorstep" : `${job.distance_km} km`
 
@@ -313,6 +330,7 @@ export default function JobDetailPage() {
                 <TripProgress
                   jobId={job.id}
                   remainingKm={remainingKm}
+                  etaLabel={routeProgress ? etaLabel : undefined}
                   title={`On the way to ${job.owner_name ?? "the customer"}`}
                   className="border-0 px-0 py-0"
                 />
@@ -320,6 +338,7 @@ export default function JobDetailPage() {
             )}
             <div className="h-72 border-t">
               <LiveTrackingMap
+                route={route}
                 owner={{ lat: reqLat, lon: reqLon }}
                 ownerAvatar={job.owner_avatar}
                 ownerInitial={job.owner_name?.[0] ?? "C"}

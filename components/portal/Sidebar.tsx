@@ -13,6 +13,8 @@ import { RoleBadge } from "@/components/portal/RoleBadge"
 import { DiscountModal } from "@/components/portal/DiscountModal"
 import { SupportModal } from "@/components/portal/SupportModal"
 import { logout } from "@/lib/auth"
+import { NEW_REQUEST_PATH, newRequestHref } from "@/lib/owner-access"
+import { providerHref } from "@/lib/provider-access"
 import { cn } from "@/lib/utils"
 import type { Role } from "@/lib/types"
 
@@ -45,7 +47,7 @@ const COLLAPSE_KEY = "fomec_sidebar_collapsed"
 export function Sidebar({ role, className }: { role: Role; className?: string }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { account } = useAccount()
+  const { account, hasBusinessProfile } = useAccount()
   const [collapsed, setCollapsed] = useState(false)
   const [confirmingLogout, setConfirmingLogout] = useState(false)
   const [supportOpen, setSupportOpen] = useState(false)
@@ -109,7 +111,9 @@ export function Sidebar({ role, className }: { role: Role; className?: string })
           return (
             <Link
               key={item.href}
-              href={item.href}
+              // An unverified owner goes straight to verification, never to a
+              // request form they can't use.
+              href={item.href === NEW_REQUEST_PATH ? newRequestHref(account) : providerHref(item.href, role, hasBusinessProfile)}
               title={collapsed ? item.label : undefined}
               className={cn(
                 "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",

@@ -10,11 +10,15 @@ import { cn } from "@/lib/utils"
 export function TripProgress({
   jobId,
   remainingKm,
+  etaLabel,
   title,
   className,
 }: {
   jobId: string
   remainingKm: number | null
+  // The time left as worked out along the road; when absent, a rough
+  // straight-line estimate from remainingKm is shown instead.
+  etaLabel?: string
   title: string
   className?: string
 }) {
@@ -38,7 +42,7 @@ export function TripProgress({
             <span className="text-sm font-bold text-primary">Arrived</span>
           ) : (
             <>
-              <span className="text-lg font-bold tabular-nums">{formatEta(remainingKm)}</span>
+              <span className="text-lg font-bold tabular-nums">{etaLabel ?? formatEta(remainingKm)}</span>
               <span className="ml-1.5 text-xs text-muted-foreground">· {formatDistance(remainingKm)} left</span>
             </>
           )}

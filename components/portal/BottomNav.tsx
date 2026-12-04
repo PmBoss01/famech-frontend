@@ -2,6 +2,9 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { useAccount } from "@/components/portal/AccountProvider"
+import { NEW_REQUEST_PATH, newRequestHref } from "@/lib/owner-access"
+import { providerHref } from "@/lib/provider-access"
 import type { Role } from "@/lib/types"
 
 interface Tab {
@@ -81,6 +84,7 @@ const TABS: Record<Role, Tab[]> = {
 
 export function BottomNav({ role, className }: { role: Role; className?: string }) {
   const pathname = usePathname()
+  const { account, hasBusinessProfile } = useAccount()
   const tabs = TABS[role]
 
   return (
@@ -93,7 +97,9 @@ export function BottomNav({ role, className }: { role: Role; className?: string 
           return (
             <Link
               key={tab.href}
-              href={tab.href}
+              // An unverified owner goes straight to verification, never to a
+              // request form they can't use.
+              href={tab.href === NEW_REQUEST_PATH ? newRequestHref(account) : providerHref(tab.href, role, hasBusinessProfile)}
               className="flex flex-col items-center gap-1"
               style={{ color: active ? "var(--primary)" : "var(--muted-foreground)" }}
             >

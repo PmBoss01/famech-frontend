@@ -7,10 +7,24 @@ export const api = axios.create({
   baseURL: BE_URL,
 })
 
+// Endpoints that work without being signed in. They must never be sent a
+// token: Django validates an Authorization header before it checks
+// permissions, so a stale or expired token left in localStorage makes even
+// these public endpoints answer 401 "token not valid" — which locks the user
+// out of signing in or registering to replace that very token.
+const PUBLIC_PATHS = new Set([
+  "/auth/token/",
+  "/auth/token/refresh/",
+  "/auth/verify-otp/",
+  "/users/register/",
+  "/users/password-reset/",
+  "/users/password-reset/confirm/",
+])
+
 api.interceptors.request.use((config) => {
   const accessToken =
     typeof window !== "undefined" ? localStorage.getItem("access_token") : null
-  if (accessToken) {
+  if (accessToken && !PUBLIC_PATHS.has(config.url ?? "")) {
     config.headers.Authorization = `Bearer ${accessToken}`
   }
   return config

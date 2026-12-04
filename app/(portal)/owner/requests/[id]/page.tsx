@@ -43,6 +43,7 @@ import { PhotoGallery } from "@/components/ui/photo-gallery"
 import { rateJob } from "@/lib/jobs"
 import { offerWindow } from "@/lib/offers"
 import { formatDistance, formatEta } from "@/lib/geo"
+import { formatEtaSeconds, useJobRoute, useRouteProgress } from "@/lib/routes"
 import { PROVIDER_LABELS } from "@/lib/provider"
 import { cancelRequest, deleteRequest, getRequest, retryRequest, verifyRequestPayment } from "@/lib/requests"
 import { statusBadgeClass } from "@/lib/status"
@@ -190,6 +191,17 @@ export default function RequestDetailPage() {
     return () => clearInterval(t)
   }, [])
 
+  // The road route from the provider to the car (hooks sit above the early
+  // returns below). Null when the server has no routing, in which case the
+  // straight-line figures further down are used instead.
+  const trackedJob = request?.jobs.find((job) => job.status === "accepted") ?? null
+  const trackedAt =
+    trackedJob?.mechanic_latitude && trackedJob.mechanic_longitude
+      ? { lat: parseFloat(trackedJob.mechanic_latitude), lon: parseFloat(trackedJob.mechanic_longitude) }
+      : null
+  const route = useJobRoute(trackedJob?.id ?? null, trackedAt !== null)
+  const routeProgress = useRouteProgress(route, trackedAt)
+
   async function handleRetry() {
     setRetrying(true)
     try {
@@ -268,7 +280,18 @@ export default function RequestDetailPage() {
   const provLat = activeJob?.mechanic_latitude ? parseFloat(activeJob.mechanic_latitude) : null
   const provLon = activeJob?.mechanic_longitude ? parseFloat(activeJob.mechanic_longitude) : null
   const tracking = provLat !== null && provLon !== null
-  const remainingKm = tracking ? distanceKm(provLat, provLon, reqLat, reqLon) : null
+  // Along the road when we have a route, otherwise as the crow flies.
+  const remainingKm = routeProgress
+    ? routeProgress.remainingMeters / 1000
+    : tracking
+      ? distanceKm(provLat, provLon, reqLat, reqLon)
+      : null
+  const etaLabel =
+    routeProgress
+      ? formatEtaSeconds(routeProgress.remainingSeconds, routeProgress.remainingMeters)
+      : remainingKm !== null
+        ? formatEta(remainingKm)
+        : null
   const updatedAgo = activeJob?.mechanic_location_at
     ? Math.max(0, Math.round((now - new Date(activeJob.mechanic_location_at).getTime()) / 1000))
     : null
@@ -467,7 +490,7 @@ export default function RequestDetailPage() {
                     <p className="truncate text-sm font-semibold">{activeJob.mechanic_name}</p>
                     <p className="text-xs text-muted-foreground">
                       {tracking && remainingKm !== null
-                        ? `${formatEta(remainingKm)} away · ${formatDistance(remainingKm)}`
+                        ? `${etaLabel} away · ${formatDistance(remainingKm)}`
                         : "Waiting for them to start sharing their location…"}
                       {updatedAgo !== null &&
                         tracking &&
@@ -500,6 +523,7 @@ export default function RequestDetailPage() {
                   <TripProgress
                     jobId={activeJob.id}
                     remainingKm={remainingKm}
+                    etaLabel={routeProgress ? (etaLabel ?? undefined) : undefined}
                     title={`${activeJob.mechanic_name} is on the way`}
                     className="border-0 px-0 py-0"
                   />
@@ -507,6 +531,7 @@ export default function RequestDetailPage() {
               )}
               <div className="h-72 border-t">
                 <LiveTrackingMap
+                  route={route}
                   providerColor={PROVIDER_PIN_COLOR[request.service_category]}
                   owner={{ lat: reqLat, lon: reqLon }}
                   ownerAvatar={account?.avatar ?? null}

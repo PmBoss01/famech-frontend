@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { isAxiosError } from "axios"
 import { CheckCircle2, Loader2, Plus, X } from "lucide-react"
 
+import { useAccount } from "@/components/portal/AccountProvider"
 import { LocationPicker, type LocationValue } from "@/components/location/LocationPicker"
 import { defaultWorkingHours, WorkingHoursEditor } from "@/components/mechanics/WorkingHoursEditor"
 import { VerifiedBadge } from "@/components/mechanics/VerifiedBadge"
@@ -126,6 +127,7 @@ function SpecialtiesInput({
 
 export default function MechanicBusinessProfilePage() {
   const router = useRouter()
+  const { setHasBusinessProfile, setProviderCategory } = useAccount()
   const toast = useToast()
   const [exists, setExists] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -222,7 +224,10 @@ export default function MechanicBusinessProfilePage() {
           toast.info("Payout not confirmed yet", "We couldn't set up in-app payouts with those details — owners can still pay you in cash.")
         }
       } else {
-        await createProfile(payload)
+        const created = await createProfile(payload)
+        setProviderCategory(created.service_category)
+        // Unlocks the rest of the portal straight away (the gate reads this).
+        setHasBusinessProfile(true)
         toast.success("Business profile created", "You're ready to receive requests.")
         router.push("/mechanic/dashboard")
       }
@@ -268,7 +273,15 @@ export default function MechanicBusinessProfilePage() {
             {exists ? (
               <p className="text-sm font-semibold">{PROVIDER_LABELS[category]}</p>
             ) : (
-              <ServiceTypeSelector value={category} onChange={setCategory} />
+              <ServiceTypeSelector
+                value={category}
+                onChange={(next) => {
+                  setCategory(next)
+                  // Show what they picked everywhere (sidebar badge, dashboard)
+                  // straight away, not the type chosen at registration.
+                  setProviderCategory(next)
+                }}
+              />
             )}
           </div>
 
